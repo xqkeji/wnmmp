@@ -77,7 +77,8 @@ wnmmp 提供了一系列脚本和工具来管理服务和组件。以下是主�
 
 #### 新增本地站点
 - `bin\add-site.bat <name> [project-dir]` 一条命令登记一个本地站点：生成 `etc\nginx\conf.d\<name>.conf`（443 ssl、`server_name <name>.xqkeji.dev`、root 指向项目的 `www` 目录、`fastcgi_pass php_processes`、带 `include php_no_exec.conf;`），往 hosts 追加 `127.0.0.1 <name>.xqkeji.dev`，`nginx -t` 通过后 `nginx -s reload`，不用 stop/start。
-- `project-dir` 省略时取 `www\<name>`；站点入口目录必须是 `<project-dir>\www`，不存在就报错，不写任何配置。例：`bin\add-site.bat crm`、`bin\add-site.bat crm "D:\wnmmp\www\default\crm"`。
+- `project-dir` 省略时取 `www\<name>`；站点入口目录必须是 `<project-dir>\www`，不存在就报错，不写任何配置。例：`bin\add-site.bat crm`、`bin\add-site.bat crm "D:\wnmmp\www\crm"`。
+- 项目放在 `www\<name>`，不要放进 `www\default\`：`default.conf` 的 root 就是 `www/default`，它接的是 `https://localhost/` 与 `https://127.0.0.1/`，项目塞进去等于同一份代码又被默认站点服务一遍（`https://localhost/<name>/`）。检测到这种位置时脚本会警告，配置照常生成。
 - **幂等**：`<name>.conf` 已存在、或 `<name>.xqkeji.dev` 已被 `conf.d` 里其它配置使用，就跳过生成；hosts 里已有该域名（大小写不同、与其它域名写在同一行都算已有）就跳过追加。重复执行不会覆盖手工改过的配置。
 - 写 hosts 需要管理员权限：脚本先直接尝试，被拒绝就弹一次 UAC 提权重试；仍失败会提示手工加那一行，已生成的 nginx 配置不受影响。
 - `nginx -t` 不通过时会删掉刚生成的配置再报错，原有站点不受影响；还没签证书时只提示先跑 `bin\make-ssl.bat enable`。

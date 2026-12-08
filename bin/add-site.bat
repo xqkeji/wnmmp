@@ -23,8 +23,9 @@ REM
 REM   bin\add-site.bat <name> [project-dir]
 REM
 REM <name> becomes <name>.xqkeji.dev. project-dir defaults to www\<name> under
-REM the wnmmp root; fast-admin passes the real project path, which is why a
-REM project created inside www\default\ also works.
+REM the wnmmp root. www\default is the default site's own document tree
+REM (default.conf roots there for localhost / 127.0.0.1), so a project must not
+REM be created inside it -- the script warns when it is.
 REM
 REM Idempotent by design: an existing conf.d\<name>.conf is never overwritten,
 REM a domain already claimed by another vhost is not claimed twice, and a hosts
@@ -77,6 +78,15 @@ set "DOCROOT=%PROJ%\www"
 if not exist "%DOCROOT%" goto :no_docroot
 set "DOCROOT_URL=%DOCROOT:\=/%"
 set "CONF=%CONF_DIR%\%NAME%.conf"
+
+REM Sites go in www\<name>. default.conf roots at www/default (that is what answers
+REM on https://localhost/ and https://127.0.0.1/), so a project nested inside it is
+REM served a second time under the default site. PowerShell does the compare: the
+REM path is handed over as an environment variable, never as command text.
+set "AS_PROJ=%PROJ%"
+set "AS_DEF=%HOME_DIR%\www\default"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "if($env:AS_PROJ.TrimEnd([char]92).StartsWith($env:AS_DEF.TrimEnd([char]92)+[char]92,[System.StringComparison]::OrdinalIgnoreCase)){exit 0}else{exit 1}"
+if not errorlevel 1 call :nested_warn
 
 echo ==============================================================
 set "MSG1= 添加本地站点：%DOMAIN%"
@@ -328,3 +338,13 @@ echo !MSG1!
 set "MSG1=       请先把项目创建好，或用第二个参数指定项目目录"
 echo !MSG1!
 exit /b 1
+REM ----
+REM ----
+:nested_warn
+set "MSG1=[警告] 项目放在 www\default 下面：%PROJ%"
+echo !MSG1!
+set "MSG1=       默认站点的 root 就是 www\default（https://localhost/、https://127.0.0.1/ 命中的是它），同一份代码还会从 https://localhost/%NAME%/ 再服务一遍"
+echo !MSG1!
+set "MSG1=       站点目录约定是 %HOME_DIR%\www\%NAME%：把项目移过去再重跑本命令"
+echo !MSG1!
+exit /b 0
