@@ -61,6 +61,17 @@ call "download-php.bat"
 set "MSG1=php 下载完成！"
 echo !MSG1!
 
+REM RoadRunner (optional PHP backend, no port to pre-check). wnmmp.ini alone
+REM decides: with no rr= line this prints the skip note and downloads nothing.
+call "download-rr.bat"
+if "%RR_ENABLED%"=="1" (
+	set "MSG1=rr 下载完成！"
+	echo !MSG1!
+) else (
+	set "MSG1=[skip] rr 未启用（wnmmp.ini 的 rr= 为空），站点后端使用 php-cgi"
+	echo !MSG1!
+)
+
 rd /s /q "!DOWNLOAD_DIR!"
 set "MSG1=下载文件清理完成！"
 echo !MSG1!

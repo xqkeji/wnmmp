@@ -24,11 +24,15 @@
 #            not depend on etc\nginx\ssl still being there, and port 80 goes
 #            back to the sites instead of the redirect block.
 #
-# The loopback proxy only needs its scheme changed: proxy_ssl_verify defaults to
-# off in nginx, so a locally trusted certificate is never re-checked there.
-# http -> https is what keeps a proxied sub-path working, because the virtual
-# host behind it only listens on 443 after the switch has run; any other
-# proxy_pass target is left exactly as its author wrote it.
+# The address without a port is wnmmp's own server, so only its scheme changes:
+# proxy_ssl_verify defaults to off in nginx, so a locally trusted certificate is
+# never re-checked there, and http -> https is what keeps a proxied sub-path
+# working because the virtual host behind it only listens on 443 after the switch
+# has run. An address with an explicit port names some other process - a
+# RoadRunner pool (etc\nginx\conf.d\<site>.conf's "# PHP backend: rr http=..."
+# mark) listens on plain HTTP on 8080-8099 for the same nginx and has no
+# certificate to offer, so re-writing it to https would only produce 502s. Every
+# other proxy_pass target is left exactly as its author wrote it.
 
 param(
     [Parameter(Mandatory = $true)][string] $Root,
@@ -55,8 +59,9 @@ $redirectInclude = [regex] '(?m)^([ \t]*)include[ \t]+http_redirect\.conf;([ \t]
 # 1 indent  2 spacing  3 optional [::]:  4 extra params  5 after-semicolon  6 newline
 $onListening  = [regex] '(?m)^([ \t]*)listen([ \t]+)(\[::\]:)?80([ \t][^;\r\n]*)?;([ \t]*)(\r?\n)'
 $offListening = [regex] '(?m)^([ \t]*)listen([ \t]+)(\[::\]:)?443([ \t]+ssl)([ \t][^;\r\n]*)?;([ \t]*)(\r?\n)'
-$onProxying   = [regex] 'proxy_pass([ \t]+)http://127\.0\.0\.1'
-$offProxying  = [regex] 'proxy_pass([ \t]+)https://127\.0\.0\.1'
+# 5: the loopback address must not be followed by a port (see the header note).
+$onProxying   = [regex] 'proxy_pass([ \t]+)http://127\.0\.0\.1(?!:)'
+$offProxying  = [regex] 'proxy_pass([ \t]+)https://127\.0\.0\.1(?!:)'
 
 function Add-Include([string] $Text, [regex] $Pattern, [string] $Line) {
     # Each include is added on its own test, so a config that already carries

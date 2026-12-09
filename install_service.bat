@@ -94,6 +94,11 @@ if exist !INSTALL_FILE! (
 	)
 
 	REM ---- 汇总将要注册的组件（依据 skipped.lst）----
+	REM RoadRunner sites are keyed by project name instead of by component, so
+	REM their list comes from the conf.d marks and is read once here; it is what
+	REM :install_rr_services registers below.
+	set "RR_SITES="
+	call "bin\rr-util.bat" :sites RR_SITES
 	echo ==============================================================
 	set "MSG1=将要安装/注册以下 WNMMP 服务（已记录在跳过清单中的组件不会被处理）："
 	echo !MSG1!
@@ -106,6 +111,10 @@ if exist !INSTALL_FILE! (
 			set "MSG1=- %%K  跳过（已在 tmp\skipped.lst）"
 			echo !MSG1!
 		)
+	)
+	if defined RR_SITES (
+		set "MSG1=- rr    将注册（conf.d 登记的站点：!RR_SITES!）"
+		echo !MSG1!
 	)
 	echo ==============================================================
 
@@ -147,6 +156,9 @@ if exist !INSTALL_FILE! (
 	) else (
 		call :install_php_cgi
 	)
+
+	REM ---- RoadRunner 站点（可选 PHP 后端）----
+	call :install_rr_services
 
 	set "MSG1=%C_OK%[√] 所有 wnmmp 服务已安装完成。%C_RST%"
 	echo !MSG1!
@@ -210,6 +222,38 @@ REM Args: 1=instance index.
 set "PCGI_SVC=wnmmp-php-cgi-%~1"
 set "PCGI_DISP=PHP-CGI #%~1"
 call :check_svc_started "%PCGI_SVC%" "%PCGI_DISP%"
+goto :eof
+
+REM ===================== helper :install_rr_services =====================
+REM One Windows service per site marked "# PHP backend: rr ..." in
+REM etc\nginx\conf.d, because one RoadRunner process owns exactly one http pool
+REM and cannot serve two projects. The marks are the registry: a site whose vhost
+REM was deleted is not registered again, and a site whose .rr.yaml / psr-worker.php
+REM / rr.exe is missing is reported instead of registered (bin\rr-util.bat
+REM :install_service refuses, so a service that could only fail at boot is never
+REM created). When wnmmp.ini has no rr= line there are no marks and nothing runs.
+:install_rr_services
+if not defined RR_SITES call "bin\rr-util.bat" :sites RR_SITES
+if not defined RR_SITES goto :eof
+for %%s in (!RR_SITES!) do call :install_rr_one "%%s"
+goto :eof
+
+REM Args: 1=site name.
+:install_rr_one
+set "RR_SITE=%~1"
+set "RR_SVC=wnmmp-rr-%RR_SITE%"
+call "bin\rr-util.bat" :install_service "%RR_SITE%"
+if errorlevel 1 goto :install_rr_failed
+call :check_svc_started "%RR_SVC%" "RoadRunner %RR_SITE%"
+goto :eof
+
+REM Args: none. The site still works through start.bat; only the boot-time
+REM autostart is missing, so this is a warning and never an aborted run.
+:install_rr_failed
+set "MSG1=%C_WARN%[警告] wnmmp-rr-%RR_SITE% 注册或启动失败：rr.exe、php.exe、.rr.yaml、psr-worker.php 或端口登记有一不满足。%C_RST%"
+set "MSG2=[提示] 该站点仍可用 start.bat 启动；排查见 bin\rr-util.bat 与 logs\rr\ 目录。"
+echo !MSG1!
+echo !MSG2!
 goto :eof
 
 

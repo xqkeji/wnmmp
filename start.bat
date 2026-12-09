@@ -28,7 +28,7 @@ REM set variable
 set PHP_FCGI_MAX_REQUESTS=1000
 set "script_dir_with_slash=%~dp0"
 set "HOME_DIR=%script_dir_with_slash:~0,-1%"
-set PATH=C:\Windows\System32;%HOME_DIR%\bin;%HOME_DIR%\mongodb\bin;%HOME_DIR%\mysql\bin;%HOME_DIR%\php;%HOME_DIR%\nginx;%PATH%
+set PATH=C:\Windows\System32;%HOME_DIR%\bin;%HOME_DIR%\mongodb\bin;%HOME_DIR%\mysql\bin;%HOME_DIR%\php;%HOME_DIR%\nginx;%HOME_DIR%\rr;%PATH%
 set DATA_DIR=%HOME_DIR%\data
 set CONFIG_DIR=%HOME_DIR%\etc
 set LOGS_DIR=%HOME_DIR%\logs
@@ -58,17 +58,19 @@ if not exist "%INSTALL_FILE%" (
 	exit /b 1
 )
 
+REM The rr sites are listed in the banner below, so read the registry first.
+set "RR_SITES="
+set "RR_ANY=0"
+call bin\rr-util.bat :init
+call bin\rr-util.bat :sites RR_SITES
+if defined RR_SITES set "RR_ANY=1"
+
 echo ==============================================================
 echo  WNMMP 启动清单（仅启动已安装组件，跳过清单见 tmp\skipped.lst）
-for %%K in (nginx mongodb mysql php-cgi) do (
-	findstr /x /i /c:"%%K" "%SKIP_FILE%" >nul 2>&1
-	if errorlevel 1 (
-		set "MSG1=  - %%K  将启动"
-		echo !MSG1!
-	) else (
-		set "MSG1=  - %%K  跳过（已在 tmp\skipped.lst）"
-		echo !MSG1!
-	)
+for %%K in (nginx mongodb mysql php-cgi) do call :list_item "%%K"
+if "!RR_ANY!"=="1" (
+	set "MSG1=  - rr    将启动（conf.d 登记的站点：!RR_SITES!）"
+	echo !MSG1!
 )
 echo ==============================================================
 call :snap
@@ -99,6 +101,11 @@ if not errorlevel 1 (
 ) else (
 	call :start_php_cgi
 )
+
+REM ---- RoadRunner sites (optional PHP backend) ----
+REM Not a component with a fixed port: one rr.exe per site registered in
+REM conf.d. Started before nginx because nginx proxies the .php handler to it.
+call :start_rr
 
 REM ---- nginx ----
 findstr /x /i /c:"nginx" "%SKIP_FILE%" >nul 2>&1
@@ -134,6 +141,9 @@ REM that component is stopped (service first, then process) and the port is
 REM rechecked. When an external component holds it, the component is only
 REM reported and its start is skipped - external services are never stopped.
 REM
+REM NOTE: bin\port-util.bat is addressed through %HOME_DIR% because
+REM :rr_start_one calls this helper while the current directory is a site root.
+REM
 REM NOTE: these lines must stay 100% ASCII. cmd.exe locates a CALL target
 REM label by byte offset inside the batch file, and in a UTF-8 file that
 REM contains Chinese text that offset can land a few lines ABOVE the
@@ -146,12 +156,13 @@ set "SVC_CMD=%~3"
 set "SVC_PORT=%~4"
 echo ------------------------------------------------------------
 set "PC_BUSY=0" & set "PC_PID=" & set "PC_IMG=" & set "PC_SVC=N/A" & set "PC_OURS=0"
-call bin\port-util.bat :port_owner_snap "%SNAP%" %SVC_PORT% PC_BUSY PC_PID PC_IMG PC_SVC
+call "%HOME_DIR%\bin\port-util.bat" :port_owner_snap "%SNAP%" %SVC_PORT% PC_BUSY PC_PID PC_IMG PC_SVC
 if "!PC_BUSY!"=="1" (
 	if /i "!PC_IMG!"=="nginx.exe" set "PC_OURS=1"
 	if /i "!PC_IMG!"=="mysqld.exe" set "PC_OURS=1"
 	if /i "!PC_IMG!"=="mongod.exe" set "PC_OURS=1"
 	if /i "!PC_IMG!"=="php-cgi.exe" set "PC_OURS=1"
+	if /i "!PC_IMG!"=="rr.exe" set "PC_OURS=1"
 	if "!PC_OURS!"=="1" (
 		call :svc_msg_occupied
 		if not "!PC_SVC!"=="N/A" (
@@ -161,7 +172,7 @@ if "!PC_BUSY!"=="1" (
 		call :wait1s
 		call :snap
 		set "PC_BUSY=0" & set "PC_PID="
-		call bin\port-util.bat :port_owner_snap "%SNAP%" %SVC_PORT% PC_BUSY PC_PID PC_IMG PC_SVC
+		call "%HOME_DIR%\bin\port-util.bat" :port_owner_snap "%SNAP%" %SVC_PORT% PC_BUSY PC_PID PC_IMG PC_SVC
 		if "!PC_BUSY!"=="1" (
 			call :svc_msg_still_held
 			goto :start_svc_done
@@ -238,6 +249,22 @@ set "MSG1=%C_WARN%[警告] !SVC_NAME! 启动失败或进程立即退出，请检
 echo !MSG1!
 goto :eof
 
+REM ===================== helper :list_item =====================
+REM Args: 1=component key. Prints one line of the banner above. It is a label
+REM instead of an inline block because findstr's errorlevel inside a
+REM parenthesized FOR is read at parse time, and the rr sites cannot be listed
+REM this way anyway - they are keyed by site name, not by component.
+:list_item
+findstr /x /i /c:"%~1" "%SKIP_FILE%" >nul 2>&1
+if not errorlevel 1 goto :list_item_skip
+set "MSG1=  - %~1  将启动"
+echo !MSG1!
+goto :eof
+:list_item_skip
+set "MSG1=  - %~1  跳过（已在 tmp\skipped.lst）"
+echo !MSG1!
+goto :eof
+
 REM ===================== php-cgi multi-process startup =====================
 REM One php-cgi.exe process per port: instance i listens on PHP_CGI_PORT+i-1,
 REM so 4 processes means 9000-9003. The count and the first port live in
@@ -286,6 +313,53 @@ for /f "usebackq tokens=3 delims=," %%s in (`tasklist /svc /fi "IMAGENAME eq php
 taskkill /f /im php-cgi.exe >nul 2>&1
 call :wait1s
 call :snap
+goto :eof
+
+REM ===================== RoadRunner sites (optional backend) =====================
+REM RoadRunner is not a component with one fixed port: every site marked with
+REM "# PHP backend: rr ..." in etc\nginx\conf.d runs its own rr.exe, because one
+REM RoadRunner process owns exactly one http pool. bin\rr-util.bat reads that
+REM mark and exports the five variables the project's own .rr.yaml substitutes,
+REM so no config file is written or edited here. A site whose mark is incomplete
+REM is reported and left alone - nginx keeps serving it through php-cgi, so it is
+REM never started twice. RR_SITES was filled before the banner.
+:start_rr
+if not "!RR_ANY!"=="1" goto :eof
+for %%s in (!RR_SITES!) do call :rr_start_one "%%s"
+goto :eof
+
+REM Args: 1=site name. Started through :start_svc like every other component, so
+REM the port check, the external-owner report and the readiness poll at the end
+REM of this script apply unchanged. The working directory is switched to the
+REM project root because RoadRunner resolves the relative paths of the project's
+REM own .rr.yaml against it; the registered service gets the same through nssm
+REM AppDirectory. .rr.yaml and psr-worker.php belong to the project skeleton.
+:rr_start_one
+set "RR_SITE=%~1"
+set "RR_KIND="
+set "RR_HTTP="
+set "RR_PORT="
+call bin\rr-util.bat :backend "%RR_SITE%" RR_KIND
+if not "!RR_KIND!"=="rr" goto :eof
+call bin\rr-util.bat :field "%RR_SITE%" http RR_HTTP
+for /f "delims=: tokens=2" %%p in ("!RR_HTTP!") do set "RR_PORT=%%p"
+if not defined RR_PORT goto :rr_start_broken
+call bin\rr-util.bat :env "%RR_SITE%"
+if not "!RR_OK!"=="1" goto :eof
+set "RR_NAME=RoadRunner %RR_SITE%"
+set "RR_CMD=rr.exe serve -c ""!RR_YAML_RUN!"""
+pushd "!RR_ROOT!"
+call :start_svc rr.exe "%RR_NAME%" "%RR_CMD%" %RR_PORT%
+popd
+goto :eof
+
+REM Args: none. A mark without a parsable address cannot be started, and editing
+REM the vhost by hand is the only way that happens.
+:rr_start_broken
+set "MSG1=%C_WARN%[警告] [RoadRunner %RR_SITE%] conf.d 登记行里的 http 地址无法解析，跳过启动。%C_RST%"
+set "MSG2=[提示] 该行由 bin\add-site.bat 写入，格式为 http=127.0.0.1:8081；改坏了请重跑 add-site.bat 或对照修正。"
+echo !MSG1!
+echo !MSG2!
 goto :eof
 
 REM ===================== helper :snap =====================

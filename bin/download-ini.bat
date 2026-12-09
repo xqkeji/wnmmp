@@ -92,8 +92,10 @@ REM The download is pinned to releases/archives, not releases/: windows.php.net
 REM keeps only the current build in releases/ and moves the rest here, so a
 REM pinned version would stop resolving the day the next patch ships. Both
 REM directories carry the same bytes -- same sha256 as releases.json.
-REM wnmmp.ini holds the full release id as the vendor publishes it, build
-REM suffix included: php=8.5.12-1 downloads php-8.5.12-1-nts-Win32-vs17-x64.zip.
+REM wnmmp.ini holds the release id as the vendor publishes it, so a rebuilt release
+REM keeps its build suffix: php=8.5.13 downloads php-8.5.13-nts-Win32-vs17-x64.zip,
+REM php=8.5.12-1 downloads php-8.5.12-1-nts-Win32-vs17-x64.zip. Only the id, never
+REM an URL fragment, belongs in that key.
 REM The 3 PECL extensions (mongodb / apcu / xdebug) are deliberately NOT listed
 REM here: bin/download-php.bat resolves them at RUNTIME from the actually
 REM installed php.exe version and picks the matching nts/vs17/x64 build, so
@@ -110,6 +112,30 @@ REM archive. This URL is that last-resort rung.
 REM ---------------------------------------------------------------------------
 set "PHP_XQKEJI_DOWNLOAD_URL=https://github.com/xqkeji/php-xqkeji/archive/refs/tags/%CFG_xqkeji%.zip"
 set "PHP_XQKEJI_ZIP_DIR=php-xqkeji-%CFG_xqkeji%"
+
+REM ---------------------------------------------------------------------------
+REM RoadRunner (optional PHP backend)
+REM Opt-in: an empty or missing rr= line keeps RR_ENABLED at 0, bin/download-rr.bat
+REM then does nothing and every site stays on php-cgi. No :need call here -- that
+REM helper exits the installer, and a missing rr version is not an error.
+REM The leading v is written twice on purpose: the release tag is v3.3.2 while
+REM the asset name is roadrunner-3.3.2-windows-amd64.zip, so both spellings are
+REM derived from one normalized RR_VER.
+REM ---------------------------------------------------------------------------
+set "RR_ENABLED=0"
+set "RR_VER="
+set "RR_TAG="
+set "RR_SHA256=%CFG_rr_sha256%"
+set "RR_URL=%CFG_rr_url%"
+if not defined CFG_rr goto rr_ini_done
+set "RR_VER=%CFG_rr%"
+set "RR_ENABLED=1"
+if /i "%RR_VER:~0,1%"=="v" set "RR_VER=%RR_VER:~1%"
+set "RR_TAG=v%RR_VER%"
+set "RR_ASSET=roadrunner-%RR_VER%-windows-amd64.zip"
+set "RR_DOWNLOAD_URL=https://github.com/roadrunner-server/roadrunner/releases/download/%RR_TAG%/%RR_ASSET%"
+set "RR_ZIP_DIR=roadrunner-%RR_VER%"
+:rr_ini_done
 
 goto :eof
 

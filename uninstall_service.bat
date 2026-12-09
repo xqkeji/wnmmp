@@ -92,6 +92,9 @@ if not errorlevel 1 (
 	call :remove_php_cgi
 )
 
+REM ---- RoadRunner sites: keyed by the conf.d marks, not by skipped.lst ----
+call :remove_rr
+
 echo.
 set "MSG1=%C_OK%[√] 卸载完成。按任意键关闭本窗口...%C_RST%"
 echo !MSG1!
@@ -118,6 +121,29 @@ if errorlevel 1 goto :eof
 "%NSSM_PATH%" stop "%PCGI_SVC%" >nul 2>&1
 "%NSSM_PATH%" remove "%PCGI_SVC%" confirm >nul 2>&1
 set "MSG1=已卸载服务 %PCGI_SVC%"
+echo !MSG1!
+goto :eof
+
+REM ===================== helper :remove_rr =====================
+REM RoadRunner services are named after the project (wnmmp-rr-<site>), so they
+REM cannot be walked by index like the php-cgi ones. The list is taken from the
+REM service registry rather than from etc\nginx\conf.d on purpose: a vhost that
+REM deleted by hand must not leave a service that respawns rr.exe for a project
+REM that no longer exists, and a mark whose service was never registered is simply
+REM not in the list. Sites that were skipped at install time therefore cost
+REM nothing here either.
+:remove_rr
+for /f "tokens=2 delims=: " %%s in ('sc query type^= service state^= all ^| findstr /i /c:"SERVICE_NAME" ^| findstr /i /c:"wnmmp-rr-"') do (
+	set "RR_SVC=%%s"
+	call :remove_rr_svc
+)
+goto :eof
+
+REM Args: none. Runs with RR_SVC filled in.
+:remove_rr_svc
+"%NSSM_PATH%" stop "!RR_SVC!" >nul 2>&1
+"%NSSM_PATH%" remove "!RR_SVC!" confirm >nul 2>&1
+set "MSG1=已卸载服务 !RR_SVC!"
 echo !MSG1!
 goto :eof
 

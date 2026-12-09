@@ -40,6 +40,7 @@ call :stop_one nginx.exe wnmmp-nginx !NGINX_PORT!
 call :stop_one mysqld.exe wnmmp-mysql 3306
 call :stop_one mongod.exe wnmmp-mongodb 27017
 call :stop_php_cgi
+call :stop_rr
 
 echo.
 if "!EXT_OCC!"=="1" (
@@ -172,6 +173,58 @@ goto :eof
 REM Args: none. Runs with PCGI_PORT / PC_IMG / PC_PID / PC_SVC filled in.
 :stop_php_port_msg
 set "MSG1=%C_WARN%[警告] php-cgi 端口 !PCGI_PORT! 停止后仍被占用（!PC_IMG! PID=!PC_PID! 服务=!PC_SVC!）%C_RST%"
+set "MSG2=[提示] 占用者若是外部进程，stop.bat 不会强行停止它，请手动处理后重试。"
+echo !MSG1!
+echo !MSG2!
+set "EXT_OCC=1"
+goto :eof
+
+REM ===================== helper :stop_rr =====================
+REM RoadRunner sites are whatever conf.d registers, one rr.exe each (a process
+REM owns a single http pool). Services go first because nssm would respawn a
+REM killed rr.exe and it would take its port again; the taskkill then covers the
+REM sites started by start.bat, with /T because rr is the parent of its php.exe
+REM workers and an orphaned worker keeps the pool alive.
+:stop_rr
+set "RR_SITES="
+call bin\rr-util.bat :init
+call bin\rr-util.bat :sites RR_SITES
+if not defined RR_SITES goto :eof
+for %%s in (!RR_SITES!) do call :stop_rr_svc "%%s"
+taskkill /f /t /im rr.exe >nul 2>&1
+set "MSG1=[RoadRunner] 已停止登记站点：!RR_SITES!"
+echo !MSG1!
+for %%s in (!RR_SITES!) do call :stop_rr_port "%%s"
+goto :eof
+
+REM Args: 1=site name. Silent when that site was never registered as a service.
+:stop_rr_svc
+set "RR_SVC=wnmmp-rr-%~1"
+sc query "%RR_SVC%" >nul 2>&1
+if errorlevel 1 goto :eof
+set "MSG1=停止服务 %RR_SVC% ..."
+echo !MSG1!
+net stop "%RR_SVC%" /y >nul 2>&1
+goto :eof
+
+REM Args: 1=site name. Reads that site's http port back from its vhost mark and
+REM reports it when the port is still held.
+:stop_rr_port
+set "RR_SITE=%~1"
+set "RR_HTTP="
+set "RR_PORT="
+call bin\rr-util.bat :field "%RR_SITE%" http RR_HTTP
+for /f "delims=: tokens=2" %%p in ("!RR_HTTP!") do set "RR_PORT=%%p"
+if not defined RR_PORT goto :eof
+set "PC_BUSY=0" & set "PC_PID=" & set "PC_IMG=" & set "PC_SVC=N/A"
+call bin\port-util.bat :port_owner %RR_PORT% PC_BUSY PC_PID PC_IMG PC_SVC
+if not "!PC_BUSY!"=="1" goto :eof
+call :stop_rr_port_msg
+goto :eof
+
+REM Args: none. Runs with RR_SITE / RR_PORT / PC_IMG / PC_PID / PC_SVC filled in.
+:stop_rr_port_msg
+set "MSG1=%C_WARN%[警告] RoadRunner !RR_SITE! 端口 !RR_PORT! 停止后仍被占用（!PC_IMG! PID=!PC_PID! 服务=!PC_SVC!）%C_RST%"
 set "MSG2=[提示] 占用者若是外部进程，stop.bat 不会强行停止它，请手动处理后重试。"
 echo !MSG1!
 echo !MSG2!

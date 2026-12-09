@@ -56,7 +56,11 @@ for /f "usebackq eol=; tokens=1,2 delims== " %%A in ("%WNMMP_INI%") do (
 	call :ini_set "%%A" "%%B"
 )
 
-echo [ini] versions: nginx=%CFG_nginx% mysql=%CFG_mysql% mongodb=%CFG_mongodb% mongosh=%CFG_mongosh% php=%CFG_php% xqkeji=%CFG_xqkeji%
+REM RoadRunner is opt-in, so its value only joins the summary when it is set:
+REM an empty rr= line must not read like a component that will be installed.
+set "_RR_SHOW="
+if defined CFG_rr set "_RR_SHOW= rr=%CFG_rr%"
+echo [ini] versions: nginx=%CFG_nginx% mysql=%CFG_mysql% mongodb=%CFG_mongodb% mongosh=%CFG_mongosh% php=%CFG_php% xqkeji=%CFG_xqkeji%%_RR_SHOW%
 goto :eof
 
 :ini_set
