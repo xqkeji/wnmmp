@@ -159,39 +159,80 @@ make_section() {
 	# $1=版本号 $2=git 区间 $3=日期
 	git log --no-merges --reverse --pretty=format:'%x1f%s%x1f%h' $2 2>/dev/null |
 		awk -v ver="$1" -v date="$3" '
+		function balanced_at(s, at,  pre, oc, cc) {
+			# 截点前的全角括号是否配平：在 "（…；…）" 里面下刀会留下 "（回车 fpm" 这种半句
+			pre = substr(s, 1, at - 1)
+			oc = gsub(/（/, "（", pre)
+			cc = gsub(/）/, "）", pre)
+			return oc == cc
+		}
+		function first_sep(s, sep, lim,  pos, q, at) {
+			pos = 1
+			while ((q = index(substr(s, pos), sep)) > 0) {
+				at = pos + q - 1
+				pos = at + 1
+				if (lim > 0 && at > lim) return 0
+				if (balanced_at(s, at)) return at
+			}
+			return 0
+		}
+		function enclosing_open(s, at,  i, pos, q, o, c) {
+			o = 0
+			pos = 1
+			while ((q = index(substr(s, pos), "（")) > 0) { i = pos + q - 1; pos = i + 1; if (i < at) o = i }
+			c = 0
+			pos = 1
+			while ((q = index(substr(s, pos), "）")) > 0) { i = pos + q - 1; pos = i + 1; if (i < at) c = i }
+			return (o > c) ? o : 0
+		}
 		function shorten(s,  i, j, head, tail) {
-			i = index(s, "：")
-			if (i > 1 && i < 70) {
-				head = substr(s, 1, i - 1); tail = substr(s, i + 1)
-				j = index(tail, "；")
+			i = first_sep(s, "：", 70)
+			if (i > 1) {
+				head = substr(s, 1, i - 1)
+				tail = substr(s, i + 1)
+				j = first_sep(tail, "；", 0)
 				if (j > 1) tail = substr(tail, 1, j - 1)
 				if (head != "" && tail != "") return head "：" tail
 				return head tail
 			}
-			j = index(s, "；")
+			j = first_sep(s, "；", 0)
 			if (j > 1) return substr(s, 1, j - 1)
 			return s
 		}
-		function cap(s,  lim, k, at, pos, q, i, sp, np) {
+		function cap(s,  lim, np, i, sp, pos, q, at, k, kb, o) {
 			lim = 160
 			if (length(s) <= lim) return s
-			# 只在分隔符处下刀：按字节或按字符硬截都可能把多字节汉字切成半截
+			# 只在分隔符处下刀：硬截截出来的是半句话，而且脚本若在非 UTF-8 locale 下跑
+			# （gawk 退化成按字节处理），硬截还会把汉字切成半个
 			np = split("， ； 、 。", sp, " ")
 			k = 0
+			kb = 0
 			for (i = 1; i <= np; i++) {
 				pos = 1
 				while ((q = index(substr(s, pos), sp[i])) > 0) {
-					at = pos + q - 1; pos = at + 1
-					if (at <= lim && at > k) k = at
+					at = pos + q - 1
+					pos = at + 1
+					if (at > lim) continue
+					if (at > k) k = at
+					if (at > kb && balanced_at(s, at)) kb = at
 				}
 			}
-			if (k > 40) return substr(s, 1, k - 1) "…"
+			# 优先配平的截点；只能切在括号里时改成在开括号处收口，宁可丢掉整段括注
+			# 也不留 "……（用已装好的 php.exe 跑……" 这种半截括号
+			if (kb > 40) return substr(s, 1, kb - 1) "…"
+			if (k > 40) {
+				o = enclosing_open(s, k)
+				if (o > 40) return substr(s, 1, o - 1) "…"
+				return substr(s, 1, k - 1) "…"
+			}
 			return substr(s, 1, lim) "…"
 		}
 		function parse(s,  t, rest) {
 			# conventional 前缀只认已知类型，避免把 "NOTE: xxx" 这类普通句子当成前缀拆掉
 			ggrp = ""
-			if (match(s, /^[A-Za-z]+(\([^)]*\))?!?: /)) {
+			# 冒号两种写法都收：半角 "fix: x" 和中文输入法下的全角 "fix(rr)：x"。
+			# 字母段后必须紧跟冒号，"PHP 8.5.13：说明" 这类不会被误当成前缀
+			if (match(s, /^[A-Za-z]+(\([^)]*\))?!?(: |：)/)) {
 				# 只取开头那段字母：把整段前缀里的非字母一律删掉会让 "fix(release):" 变成
 				# "fixrelease"，既不在已知类型里，于是带作用域的提交全落进"其他"且留着前缀
 				t = substr(s, 1, RLENGTH)
@@ -216,7 +257,7 @@ make_section() {
 		}
 		BEGIN {
 			FS = "\037"; n = split("新增 变更 修复 文档 其他", order, " ")
-			nk = split("feat fix docs chore refactor perf style test build ci revert", kk, " ")
+			nk = split("feat fix docs chore refactor perf style test build ci revert security", kk, " ")
 			for (i = 1; i <= nk; i++) known[kk[i]] = 1
 		}
 		{
