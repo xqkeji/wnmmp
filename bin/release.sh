@@ -288,9 +288,12 @@ if [ "$REGEN" = 0 ]; then
 	BEGIN { while ((getline l < sec) > 0) block[++nb] = l; close(sec) }
 	function emit() { for (i = 1; i <= nb; i++) print block[i]; print "" }
 	/^## / {
-		if (drop) drop = 0
 		if (!inserted) { emit(); inserted = 1 }
-		if (headver($0) == ver) drop = 1
+		# 同版本重发时丢掉旧段落，其余标题必须原样留下：
+		# 少打这一行，上一级的 "## x - 日期" 会被 next 吞掉，它的正文就挂进了新段落里。
+		if (headver($0) == ver) { drop = 1; next }
+		drop = 0
+		print
 		next
 	}
 	{ if (!drop) print }
