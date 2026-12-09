@@ -10,13 +10,13 @@
 - 新增 RoadRunner 可选站点后端（一站一进程），php/xqkeji pin 提到 8.5.13 与 v1.3.18 (`3023e91`)
 - 新增发布脚本 bin/release.sh 与 .githooks/reference-transaction：打标签自动更新 CHANGELOG (`c96267c`)
 
+### 修复
+
+- 钩子遮蔽提示读旧目录，空标签段落文案改准 (`f3ae569`)
+
 ### 文档
 
 - 重建 CHANGELOG（按全部历史标签） (`ea38929`)
-
-### 其他
-
-- fix(release): 钩子遮蔽提示读旧目录，空标签段落文案改准 (`f3ae569`)
 
 ## 1.3.18 - 2026-12-08
 
@@ -148,43 +148,49 @@
 
 ## 1.2.8 - 2026-09-06
 
-### 其他
+### 新增
 
-- feat(bat): install.bat 同步 ANSI 彩色风格（与 start/stop/service 一致） (`808ac88`)
+- install.bat 同步 ANSI 彩色风格（与 start/stop/service 一致） (`808ac88`)
 
 ## 1.2.7 - 2026-09-06
 
-### 其他
+### 新增
 
-- feat(bat): start/stop 状态提示加 ANSI 颜色——成功绿色勾、跳过/失败红色叉 (`874f5d8`)
-- chore(check-bat): 新增裸 CR / 双重 CR 检测，堵住上一轮漏检的 \r\r\n 损坏 (`836b764`)
-- fix(bat): 调整状态颜色语义——清单白色、警告黄色、成功绿色、跳过红色叉 (`b461cd0`)
-- feat(bat): install/uninstall_service 同步 ANSI 彩色风格（与 start/stop 一致） (`1955c44`)
+- start/stop 状态提示加 ANSI 颜色——成功绿色勾、跳过/失败红色叉 (`874f5d8`)
+- 新增裸 CR / 双重 CR 检测，堵住上一轮漏检的 \r\r\n 损坏 (`836b764`)
+- install/uninstall_service 同步 ANSI 彩色风格（与 start/stop 一致） (`1955c44`)
+
+### 修复
+
+- 调整状态颜色语义——清单白色、警告黄色、成功绿色、跳过红色叉 (`b461cd0`)
 
 ## 1.2.6 - 2026-09-06
 
+### 修复
+
+- 全量消除中文 echo 引发的 phantom 报错，新增 static 检查器 (`ec3e800`)
+
 ### 其他
 
-- fix(bat): 全量消除中文 echo 引发的 phantom 报错，新增 static 检查器 (`ec3e800`)
 - .gitattributes 对 *.py 同样锁死 CRLF（与 .bat 约定一致） (`ead5863`)
 
 ## 1.2.5 - 2026-09-06
 
-### 其他
+### 修复
 
-- fix(bat): 块内长中文 echo 被 cmd 切错行边界导致 phantom (`3253f9f`)
+- 块内长中文 echo 被 cmd 切错行边界导致 phantom (`3253f9f`)
 
 ## 1.2.4 - 2026-09-06
 
-### 其他
+### 修复
 
-- fix(bat): 端口占用提示中字面 ! 破坏延迟展开配对，导致 !VAR! 全被吞掉并炸 phantom 命令 (`5387e45`)
+- 端口占用提示中字面 ! 破坏延迟展开配对，导致 !VAR! 全被吞掉并炸 phantom 命令 (`5387e45`)
 
 ## 1.2.3 - 2026-09-06
 
-### 其他
+### 修复
 
-- fix(bat): 消除 stop/start 中 call 到标签时的 phantom 命令（标签前中文 REM 改 ASCII） (`53b249b`)
+- 消除 stop/start 中 call 到标签时的 phantom 命令（标签前中文 REM 改 ASCII） (`53b249b`)
 
 ## 1.2.2 - 2026-09-03
 
@@ -198,27 +204,30 @@
 
 ## 1.2.0 - 2026-08-30
 
+### 变更
+
+- 用根目录 wnmmp.ini 取代 get-latest.bat 网络版本探测 (`1462f10`)
+
 ### 修复
 
-- fix(bat): 修复 wnmmp-ini.bat 定位失败（%~dp0 在裸名 call 下退化为 CWD） (`9cb24ac`)
-- fix(bat): 修复 register-path.bat 里 findstr 因裸 ! 被吞导致 install 永久卡住 (`8c15cdc`)
+- 修复 wnmmp-ini.bat 定位失败（%~dp0 在裸名 call 下退化为 CWD） (`9cb24ac`)
+- 修复 register-path.bat 里 findstr 因裸 ! 被吞导致 install 永久卡住 (`8c15cdc`)
 
 ### 其他
 
-- refactor(bat): 用根目录 wnmmp.ini 取代 get-latest.bat 网络版本探测 (`1462f10`)
 - 简化内容 (`ce59d8a`)
 
 ## 1.1.9 - 2026-08-29
 
 ### 修复
 
-- fix(bat): xqkeji 探测失败时正确回退到钉死下载地址（修复空标签 URL 404） (`4eedb78`)
+- xqkeji 探测失败时正确回退到钉死下载地址（修复空标签 URL 404） (`4eedb78`)
 
 ## 1.1.8 - 2026-08-29
 
 ### 修复
 
-- fix(bat): 消除中文 REM 被当命令的 phantom 风险 (`1ce8821`)
+- 消除中文 REM 被当命令的 phantom 风险 (`1ce8821`)
 
 ## 1.1.7 - 2026-08-29
 
