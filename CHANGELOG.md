@@ -28,13 +28,13 @@
 
 ### 修复
 
-- 扩展安装判据改为「存在且版本匹配」：download-php.bat 新增 :ext_version（用已装好的 php.exe 跑 phpversion('ext') 取实际加载版本，带 -d display_errors=0… (`dd8be87`)
+- 扩展安装判据改为「存在且版本匹配」：download-php.bat 新增 :ext_version… (`dd8be87`)
 
 ## 1.3.16 - 2026-11-18
 
 ### 新增
 
-- 新增 bin\add-site.bat：一条命令登记一个本地站点，生成 etc\nginx\conf.d\<name>.conf（443 ssl、server_name <name>.xqkeji.dev、root 指向项目的 www 目录、fastcgi_pass php_processes… (`1a05de8`)
+- 新增 bin\add-site.bat：一条命令登记一个本地站点，生成 etc\nginx\conf.d\<name>.conf… (`1a05de8`)
 
 ### 修复
 
@@ -44,7 +44,7 @@
 
 ### 修复
 
-- 启动提速：start.bat 去掉每个组件 3 秒的定长睡眠与"进程名是否存在"的存活判定，改为脚本末尾统一按端口就绪轮询（:wait_all，最多 8 轮），端口占用探测改读一次 netstat 快照（bin\port-util.bat 新增 :port_owner_snap… (`0e157d6`)
+- 启动提速：start.bat 去掉每个组件 3 秒的定长睡眠与"进程名是否存在"的存活判定，改为脚本末尾统一按端口就绪轮询（:wait_all，最多 8 轮）… (`0e157d6`)
 
 ## 1.3.14 - 2026-11-16
 
