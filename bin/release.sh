@@ -70,13 +70,17 @@ install_hooks() {
 	chmod +x .githooks/reference-transaction 2>/dev/null || true
 	now=$(git config --get core.hooksPath 2>/dev/null || true)
 	if [ "$now" = ".githooks" ]; then return 0; fi
+	# 旧目录要在改配置之前问一次：core.hooksPath 一旦生效，--git-path hooks 返回的
+	# 就是 .githooks 自己，再列它就成了"自己的钩子被自己遮蔽"的假警告
+	old_dir=$(git rev-parse --git-path hooks 2>/dev/null || true)
 	git config core.hooksPath .githooks
 	echo "[release] 已启用仓库内钩子 core.hooksPath=.githooks"
-	shadowed=$(ls "$(git rev-parse --git-path hooks)" 2>/dev/null |
-		grep -v '\.sample$' || true)
-	if [ -n "$shadowed" ]; then
-		set -- $shadowed
-		echo "[release] 注意：.git/hooks 里的 $# 个本地钩子将被 .githooks 遮蔽（需要保留就搬进 .githooks）"
+	if [ -n "$old_dir" ] && [ "$old_dir" != ".githooks" ]; then
+		shadowed=$(ls "$old_dir" 2>/dev/null | grep -v '\.sample$' || true)
+		if [ -n "$shadowed" ]; then
+			set -- $shadowed
+			echo "[release] 注意：$old_dir 里的 $# 个本地钩子（$*）将被 .githooks 停用，需要保留就搬进 .githooks"
+		fi
 	fi
 }
 
@@ -223,7 +227,7 @@ make_section() {
 				for (j = 1; j <= cnt[g]; j++) printf "- %s\n", item[g, j]
 				empty = 0
 			}
-			if (empty) printf "\n- 无提交记录\n"
+			if (empty) printf "\n- 相对上一标签没有新提交\n"
 		}'
 }
 
@@ -257,6 +261,7 @@ else
 		prev="$t"
 	done
 	write_header >"$secdir/new"
+	total=$i
 	# 段落按标签从新到旧排：上面是按时间从旧到新生成的，倒着拼接即可（不能整文件倒行）
 	while [ "$i" -gt 0 ]; do
 		cat "$secdir/s$i" >>"$secdir/new"
@@ -268,9 +273,8 @@ else
 	fi
 	cp "$secdir/new" "$CHANGELOG"
 	COMMIT_MSG="docs: 重建 CHANGELOG（按全部历史标签）"
-	echo "[release] CHANGELOG.md 已按 ${prev:+$prev 及更早的 }全部标签重建"
+	echo "[release] CHANGELOG.md 已按全部 $total 个历史标签重建"
 fi
-
 
 # ---- 写入 CHANGELOG.md（不存在就建）----
 if [ ! -f "$CHANGELOG" ]; then
