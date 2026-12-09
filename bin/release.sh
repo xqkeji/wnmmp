@@ -65,8 +65,14 @@ cd "$(git rev-parse --show-toplevel)"
 
 # ---- 钩子：CHANGELOG 的拦截逻辑靠 .githooks 生效，这里顺手把它接上 ----
 install_hooks() {
-	[ -f .githooks/reference-transaction ] ||
-		die "缺少 .githooks/reference-transaction，无法启用拦截"
+	# strict=1（显式 --install-hooks）时缺文件是错误；发布流程里只是"顺带接上"，
+	# 仓库还没提交钩子就该发版还得能发，所以只提示由本脚本更新 CHANGELOG，不中止。
+	if [ ! -f .githooks/reference-transaction ]; then
+		if [ "${1:-}" = strict ]; then
+			die "缺少 .githooks/reference-transaction，无法启用拦截"
+		fi
+		return 0
+	fi
 	chmod +x .githooks/reference-transaction 2>/dev/null || true
 	now=$(git config --get core.hooksPath 2>/dev/null || true)
 	if [ "$now" = ".githooks" ]; then return 0; fi
@@ -85,7 +91,7 @@ install_hooks() {
 }
 
 if [ "$HOOKS_ONLY" = 1 ]; then
-	install_hooks
+	install_hooks strict
 	exit 0
 fi
 
@@ -186,8 +192,11 @@ make_section() {
 			# conventional 前缀只认已知类型，避免把 "NOTE: xxx" 这类普通句子当成前缀拆掉
 			ggrp = ""
 			if (match(s, /^[A-Za-z]+(\([^)]*\))?!?: /)) {
-				t = tolower(substr(s, 1, RLENGTH))
-				gsub(/[^a-z]/, "", t)
+				# 只取开头那段字母：把整段前缀里的非字母一律删掉会让 "fix(release):" 变成
+				# "fixrelease"，既不在已知类型里，于是带作用域的提交全落进"其他"且留着前缀
+				t = substr(s, 1, RLENGTH)
+				sub(/[^A-Za-z].*/, "", t)
+				t = tolower(t)
 				if (known[t] == 1) {
 					rest = substr(s, RLENGTH + 1)
 					if (t == "feat" || t == "revert") ggrp = "新增"
