@@ -14,3 +14,10 @@
 # 用 -text 让 git 原样存 CRLF，保证 clone 与下载归档拿到的都是 CRLF。
 *.ini -text
 *.conf -text
+
+# 唯一的例外是 shell 脚本与 git 钩子：这两个文件由 sh 解释（发布走 bin/release.sh，
+# 打标签走 .githooks/reference-transaction，Git for Windows 用自带的 bash 执行钩子），
+# 一旦按 autocrlf 检出成 CRLF，行尾的 \r 就成了命令的一部分，钩子直接报
+# "$'\r': command not found" 而静默失效。故锁定 LF。
+*.sh text eol=lf
+.githooks/* text eol=lf

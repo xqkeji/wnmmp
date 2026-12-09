@@ -1,0 +1,48 @@
+#!/bin/sh
+# =============================================================================
+# reference-transaction —— 拦住"没更 CHANGELOG 就打标签"
+#
+# git 没有 pre-tag 钩子（githooks 清单里只有 pre-push、post-checkout 那一套），
+# 能在建标签之前中止的只有本钩子（git >= 2.34）。它按事务被调两次，参数分别是
+# prepared 与 committed，只有 prepared 阶段退出非 0 才拦得住，committed 阶段
+# 已经写完只能干看着。删标签同理拦不了，所以这里只管新建。
+#
+# 正常发布一律走 bin/release.sh：它先把段落写进 CHANGELOG.md 并提交，再打标签，
+# 到这儿标签版本已在被标的那份提交里，直接放行。手工 git tag 少这一步就被拒绝。
+# 确实要跳过（补打历史标签等）：git -c core.hooksPath= tag <版本> <提交>
+# =============================================================================
+
+# 不要用 set -e：下面 grep 查不到就是要返回非 0 的正常分支，中途退出会把所有
+# 标签（包括分支提交触发的引用事务）一起拒掉。
+[ "${1:-}" = prepared ] || exit 0
+
+fail=0
+while read -r old new ref; do
+	case "$ref" in refs/tags/*) ;; *) continue ;; esac
+	# new 全 0 是删除标签，拦不了也不必拦
+	[ "$new" = 0000000000000000000000000000000000000000 ] && continue
+	tag=${ref#refs/tags/}
+	# 只约束版本号形态的标签；backup、临时标记之类不管
+	case "$tag" in
+	[0-9]* | v[0-9]*) ;;
+	*) continue ;;
+	esac
+
+	commit=$(git rev-parse -q --verify "$new^{commit}" 2>/dev/null) || commit=""
+	# prepared 阶段标签对象可能还没落库，退回 HEAD：标签正常都打在 HEAD 上
+	[ -n "$commit" ] || commit=$(git rev-parse -q --verify HEAD 2>/dev/null) || commit=""
+	[ -n "$commit" ] || continue
+
+	esc=$(printf '%s' "$tag" | sed 's/[][\.*^$(){}?+|/-]/\\&/g')
+	if git show "$commit:CHANGELOG.md" 2>/dev/null |
+		grep -qE "^## (\[)?${esc}(\]| |$)"; then
+		continue
+	fi
+
+	echo "打标签被拒绝：${tag} 在 $(git rev-parse --short "$commit") 的 CHANGELOG.md 里找不到对应段落。" >&2
+	echo "  期望看到的一行：## ${tag} - $(date +%Y-%m-%d)" >&2
+	echo "  一条命令补齐（写 CHANGELOG + 提交 + 打标签 + 推送）：bin/release.sh ${tag}" >&2
+	echo "  补打历史标签等确需绕开：git -c core.hooksPath= tag ${tag} <提交>" >&2
+	fail=1
+done
+exit $fail
