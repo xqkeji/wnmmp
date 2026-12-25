@@ -75,7 +75,35 @@ call :portcheck_php_cgi SKIP_PHP_CGI
 :portcheck_done
 
 
-call "bin\VC_redist.x64.exe"
+REM ============== VC++ RUNTIME ==============
+REM What php.exe needs is the runtime registered under VC\Runtimes\X64, not a run
+REM of the installer. When that key says installed, calling the exe only opens its
+REM repair dialog and this script waits there for a click -- the one step an
+REM unattended upgrade cannot answer. When it is missing, the same installer runs
+REM with /install /quiet /norestart so nobody has to accept a page by hand.
+REM 1638 means another version is registered and 3010 means installed but needs a
+REM reboot; neither keeps php from starting, so only other codes are a warning.
+set "VC_HAS="
+for %%k in ("HKLM\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\X64" "HKLM\SOFTWARE\WOW6432Node\Microsoft\VisualStudio\14.0\VC\Runtimes\X64") do (
+	reg query %%k /v Installed 2>nul | find "0x1" >nul 2>&1
+	if not errorlevel 1 set "VC_HAS=1"
+)
+if not "x!VC_HAS!"=="x" (
+	set "MSG1=[vc] 检测到系统已装 VC++ 运行库 x64，跳过 bin\VC_redist.x64.exe"
+	echo !MSG1!
+) else if not exist "bin\VC_redist.x64.exe" (
+	set "MSG1=%C_WARN%[警告] 系统没有 VC++ 运行库 x64，且缺 bin\VC_redist.x64.exe，php 可能无法启动%C_RST%"
+	echo !MSG1!
+) else (
+	set "MSG1=[vc] 未检测到 VC++ 运行库 x64，静默安装 bin\VC_redist.x64.exe（需要管理员权限）"
+	echo !MSG1!
+	"bin\VC_redist.x64.exe" /install /quiet /norestart
+	set "VC_RC=!errorlevel!"
+	set "MSG2=[vc] VC++ 运行库已安装（退出码 !VC_RC!）"
+	if not "x!VC_RC!"=="x0" if not "x!VC_RC!"=="x1638" if not "x!VC_RC!"=="x3010" set "MSG2=%C_WARN%[警告] VC_redist 退出码 !VC_RC!，php 报缺少 vcruntime140.dll 时请手动运行 bin\VC_redist.x64.exe%C_RST%"
+	echo !MSG2!
+	>>"%TMP_DIR%\install.progress.log" echo %DATE% %TIME% [vc] VC_redist exit !VC_RC!
+)
 call "bin\download.bat"
 set "MSG1=== 初始化数据库（MySQL / MongoDB）==="
 echo !MSG1!

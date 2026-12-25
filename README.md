@@ -1,7 +1,7 @@
 # wnmmp
 
 - window+nginx+mysql+mongodb+php绿色集成开发环境（mongodb、mongosh、mysql、nginx、php）。
-- 双击"install.bat"时会自动运行bin目录里的“VC_redist.x64.exe”进行安装（php要运行需要Microsoft Visual C++运行库），如果已安装，可以直接关闭“VC_redist.x64.exe”的安装程序，"install.bat"会自动下载相关组件并自动完成初始化。
+- 双击"install.bat"时会自动装好 Microsoft Visual C++ 运行库（php 要运行需要它）：注册表里已装就直接跳过，未装则静默运行 bin\VC_redist.x64.exe，全程不用点任何对话框；随后"install.bat"自动下载相关组件并自动完成初始化。
 - 安装完成后，会将bin/composer/目录添加到系统环境变量。
 
 ### 当前版本说明：
@@ -18,7 +18,7 @@ wnmmp 提供了一系列脚本和工具来管理服务和组件。以下是主�
 - **RoadRunner**：**可选**的站点级 PHP 后端（`wnmmp.ini` 的 `rr` 留空即完全不装），装了之后每个登记为 rr 的站点单跑一个 `rr.exe`，见下面「RoadRunner 后端」。
 
 #### 常用脚本
-- `install.bat`（要正常使用，必须先执行一次install.bat）：自动运行“VC_redist.x64.exe”的安装程序和下载对应组件,并自动完成初始化（mongodb和mysql数据库账号默认为root，密码默认为：xqkeji.cn。）。
+- `install.bat`（要正常使用，必须先执行一次install.bat）：自动补齐 VC++ 运行库（系统已装就跳过，不再弹安装/修复窗口）并下载对应组件,并自动完成初始化（mongodb和mysql数据库账号默认为root，密码默认为：xqkeji.cn。）。
 - `start.bat`：启动所有服务（Nginx、MySQL、MongoDB、PHP），结束后附带一次新版本提示（见 `bin\check-update.bat`）。
 - `stop.bat`：停止所有服务。
 - `install_service.bat`：右键install_service.bat"以管理员身份运行”,可以将服务安装为 Windows 服务。
@@ -59,7 +59,7 @@ wnmmp 提供了一系列脚本和工具来管理服务和组件。以下是主�
 
 #### 使用方法
 1. **下载和安装**：
-   - 要使用前必须先执行一次 `install.bat` 运行bin目录里的“VC_redist.x64.exe”的安装程序，下载所有组件,并自动完成初始化。最后一步会自动签发 https 本地证书（站点配置出厂就是 443，80 只做 301 跳转），详见下面「启用 HTTPS」。
+   - 要使用前必须先执行一次 `install.bat`：补齐 VC++ 运行库（注册表里已装就跳过，未装则静默安装 bin\VC_redist.x64.exe）、下载所有组件,并自动完成初始化。最后一步会自动签发 https 本地证书（站点配置出厂就是 443，80 只做 301 跳转），详见下面「启用 HTTPS」。
 2. **启动服务**：
    - 运行 `start.bat` 启动所有服务。
 3. **停止服务**：
