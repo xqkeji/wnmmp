@@ -28,13 +28,16 @@ set "PHP_DIR=%HOME_DIR%\php"
 set "PHP_EXT_DIR=%HOME_DIR%\php\ext"
 
 
-REM ---- resume guard: skip core only when finalized with sentinel ----
-set "PHP_INSTALLED=0"
-if exist "%PHP_DIR%\_installed" set "PHP_INSTALLED=1"
-if "%PHP_INSTALLED%"=="1" goto php_core_done
-REM incomplete previous run (dir exists but not finalized) -> clean and retry
+REM ---- resume guard: skip core only when finalized FOR THIS wnmmp.ini version ----
+REM The sentinel used to hold the word "done", so bumping php= in wnmmp.ini never
+REM reached an installed machine: the guard saw the file, skipped the core, and the
+REM run then put 8.6-built PECL DLLs next to the old 8.5 php.exe still on disk.
+REM It now stores %CFG_php% and any other value means "reinstall the core".
+set "PHP_HAS="
+if exist "%PHP_DIR%\_installed" set /p PHP_HAS=<"%PHP_DIR%\_installed"
+if "%PHP_HAS%"=="%CFG_php%" goto php_core_done
 if exist "%PHP_DIR%" (
-	echo [php] incomplete previous install detected, cleaning...
+	echo [php] core mismatch: installed=[!PHP_HAS!] wnmmp.ini=[%CFG_php%] -- reinstalling
 	rd /s /q "%PHP_DIR%" 2>nul
 )
 mkdir "%PHP_DIR%"
@@ -73,8 +76,8 @@ REM Active extensions: mongodb, apcu, xdebug (zend), xqkeji.
 REM NOTE: zephir_parser is intentionally NOT installed -- xqkeji's prebuilt DLL
 REM is self-contained and no longer depends on it.
 
-call :install_pecl_ext mongodb php_mongodb.dll 2.4.0 php-mongodb ext
-call :install_pecl_ext apcu php_apcu.dll 5.1.28 php-apcu ext
+call :install_pecl_ext mongodb php_mongodb.dll 2.6.0 php-mongodb ext
+call :install_pecl_ext apcu php_apcu.dll 5.2.0 php-apcu ext
 call :install_pecl_ext xdebug php_xdebug.dll 3.5.3 php-xdebug zend
 call :install_xqkeji
 
@@ -113,7 +116,7 @@ if not "!errorlevel!"=="0" (
 	)
 )
 xcopy "%TMP_DIR%\download\php\*" "%PHP_DIR%" /E /H /Y /I
-echo done > "%PHP_DIR%\_installed"
+echo %CFG_php%>"%PHP_DIR%\_installed"
 echo %DATE% %TIME% [php] core installed (%PHP_DOWNLOAD_URL%) >> "%TMP_DIR%\install.progress.log"
 goto :eof
 
@@ -121,7 +124,7 @@ goto :eof
 REM ===================== helper :install_pecl_ext =====================
 REM Directly download a PECL extension DLL, matched to the ACTUALLY INSTALLED
 REM PHP version (PHP_MM). Args: %1=ext name %2=dll name %3=ver %4=zip basename.
-REM The version is pinned (verified to ship a php 8.5 vs17/nts/x64 build) so we
+REM The version is pinned (verified to ship a php 8.6 ts/vs18/x64 build) so we
 REM never depend on scraping the PECL listing page at runtime.
 :install_pecl_ext
 set "FB_EXT=%~1"
@@ -140,7 +143,9 @@ if exist "%PHP_EXT_DIR%\%FB_DLL%" if "!EXT_VER!"=="%FB_VER%" (
 	goto :eof
 )
 if exist "%PHP_EXT_DIR%\%FB_DLL%" echo [php] %FB_EXT% installed version [!EXT_VER!] but pin is %FB_VER%, reinstalling
-set "FB_URL=https://downloads.php.net/~windows/pecl/releases/%FB_EXT%/%FB_VER%/php_%FB_EXT%-%FB_VER%-%PHP_MM%-nts-vs17-x64.zip"
+REM PECL spells the thread-safe build "-ts-", while the PHP core package spells it
+REM by having NO segment; neither uses "zts". vs18 is the PHP 8.6 toolset.
+set "FB_URL=https://downloads.php.net/~windows/pecl/releases/%FB_EXT%/%FB_VER%/php_%FB_EXT%-%FB_VER%-%PHP_MM%-ts-vs18-x64.zip"
 echo [php] %FB_EXT% PECL 直下 (ext %FB_VER% / php %PHP_MM%)...
 wget.exe --no-hsts --hsts-file="%TMP_DIR%\.wget-hsts" --no-config --no-check-certificate -c -O "%TMP_DIR%\download\php-%FB_ZIP%.zip" "%FB_URL%"
 if not "!errorlevel!"=="0" goto pecl_failed
@@ -303,11 +308,24 @@ if exist "%PHP_EXT_DIR%\LICENSE.md" (
 	set "MSG1=[php] xqkeji 许可证文件 (LICENSE.md / NOTICES) 已随扩展安装到 php/ext/"
 	echo !MSG1!
 )
-if exist "%PHP_EXT_DIR%\php_xqkeji.dll" (
-	call :enable_ext xqkeji ext
-	echo %DATE% %TIME% [php] xqkeji installed（%XQ_TAG%） >> "%TMP_DIR%\install.progress.log"
+if not exist "%PHP_EXT_DIR%\php_xqkeji.dll" goto xqkeji_failed
+REM The DLL sitting on disk says nothing about whether php.exe can LOAD it: from
+REM v1.6.2 the published binary is PHP 8.6 / ZTS / vs18 only, and a runtime of
+REM another flavour fails without ever reporting a version. So ask php.exe first
+REM and only write the enable line when it answers.
+call :ext_version xqkeji
+if "!EXT_VER!"=="" (
+	set "MSG1=[ERROR] php_xqkeji.dll 已落盘但 php.exe 报不出版本：DLL 与当前 PHP 档位不匹配"
+	set "MSG2=[ERROR] 当前 PHP 是 [!PHP_FULL!]；xqkeji v1.6.2 起只发 PHP 8.6 / ZTS / vs18 构建"
+	echo !MSG1!
+	echo !MSG2!
+	echo %DATE% %TIME% [php] xqkeji FAILED (dll will not load on !PHP_FULL!) >> "%TMP_DIR%\install.errors.log"
+	call :disable_ext xqkeji
 	goto :eof
 )
+call :enable_ext xqkeji ext
+echo %DATE% %TIME% [php] xqkeji installed（%XQ_TAG% / php !PHP_FULL!） >> "%TMP_DIR%\install.progress.log"
+goto :eof
 REM ---- keep the lines above this label 100% ASCII: cmd.exe locates a
 REM ---- CALL/GOTO target label by byte offset inside a UTF-8 batch file,
 REM ---- and the Chinese text elsewhere in this file makes that offset
@@ -420,8 +438,14 @@ REM ===================== helper :ext_version =====================
 REM Sets EXT_VER to the version php.exe actually reports for extension %1.
 REM Empty means "not loaded" (DLL missing, enable line removed by :disable_ext,
 REM or php.exe unavailable); the caller then re-installs instead of skipping.
+REM The probe MUST carry -c: this install has no php\php.ini, the runtime config
+REM lives in etc\php\php.ini and every entry point passes it explicitly
+REM (start.bat, service-php-cgi.bat, bin\composer\php.bat). Without -c php.exe
+REM loads NO extension, so every version check would read empty -- the skip
+REM guards would never skip and a perfectly good DLL would look broken.
 REM display_errors is off and stderr dropped so a PHP startup warning can never
-REM become the first line that set /p reads.
+REM become the first line that set /p reads (xqkeji emits PHP 9.0 deprecation
+REM warnings on stderr at startup).
 REM ---- keep the lines above this label 100% ASCII (see :xqkeji_tag_ok).
 REM ----
 REM ----
@@ -429,7 +453,9 @@ REM ----
 :ext_version
 set "EXT_VER="
 if not exist "%PHP_DIR%\php.exe" goto :eof
-"%PHP_DIR%\php.exe" -d display_errors=0 -r "echo phpversion('%~1');" > "%TMP_DIR%\ext_ver.txt" 2>nul
+set EXT_INI=
+if exist "%HOME_DIR%\etc\php\php.ini" set EXT_INI=-c "%HOME_DIR%\etc\php\php.ini"
+"%PHP_DIR%\php.exe" %EXT_INI% -d display_errors=0 -r "echo phpversion('%~1');" > "%TMP_DIR%\ext_ver.txt" 2>nul
 if not exist "%TMP_DIR%\ext_ver.txt" goto :eof
 set /p EXT_VER=<"%TMP_DIR%\ext_ver.txt"
 goto :eof

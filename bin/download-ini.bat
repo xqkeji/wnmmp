@@ -93,15 +93,19 @@ REM keeps only the current build in releases/ and moves the rest here, so a
 REM pinned version would stop resolving the day the next patch ships. Both
 REM directories carry the same bytes -- same sha256 as releases.json.
 REM wnmmp.ini holds the release id as the vendor publishes it, so a rebuilt release
-REM keeps its build suffix: php=8.5.13 downloads php-8.5.13-nts-Win32-vs17-x64.zip,
-REM php=8.5.12-1 downloads php-8.5.12-1-nts-Win32-vs17-x64.zip. Only the id, never
+REM keeps its build suffix: php=8.6.1 downloads php-8.6.1-Win32-vs18-x64.zip,
+REM php=8.6.1-1 downloads php-8.6.1-1-Win32-vs18-x64.zip. Only the id, never
 REM an URL fragment, belongs in that key.
+REM This is the THREAD SAFE runtime: on windows.php.net the TS package carries no
+REM "ts" segment at all (php-8.6.1-Win32-vs18-x64.zip) while the other one is
+REM explicitly "-nts-", so dropping "-nts" is what switches the mode. PHP 8.6 is
+REM built with the VS2026 toolset, hence vs18 (8.5 and earlier are vs17).
 REM The 3 PECL extensions (mongodb / apcu / xdebug) are deliberately NOT listed
 REM here: bin/download-php.bat resolves them at RUNTIME from the actually
-REM installed php.exe version and picks the matching nts/vs17/x64 build, so
+REM installed php.exe version and picks the matching ts/vs18/x64 build, so
 REM changing php= in wnmmp.ini can never desync them.
 REM ---------------------------------------------------------------------------
-set "PHP_DOWNLOAD_URL=https://windows.php.net/downloads/releases/archives/php-%CFG_php%-nts-Win32-vs17-x64.zip"
+set "PHP_DOWNLOAD_URL=https://windows.php.net/downloads/releases/archives/php-%CFG_php%-Win32-vs18-x64.zip"
 
 REM ---------------------------------------------------------------------------
 REM xqkeji extension. Tags are plain versions, e.g. v1.2.2; the target PHP minor
