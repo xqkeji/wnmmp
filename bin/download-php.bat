@@ -311,20 +311,25 @@ if exist "%PHP_EXT_DIR%\LICENSE.md" (
 if not exist "%PHP_EXT_DIR%\php_xqkeji.dll" goto xqkeji_failed
 REM The DLL sitting on disk says nothing about whether php.exe can LOAD it: from
 REM v1.6.2 the published binary is PHP 8.6 / ZTS / vs18 only, and a runtime of
-REM another flavour fails without ever reporting a version. So ask php.exe first
-REM and only write the enable line when it answers.
+REM another flavour fails without ever reporting a version. So ask php.exe -- but
+REM AFTER the enable line, not before. :ext_version runs php.exe with
+REM etc\php\php.ini, so on a machine whose ini has no "extension=xqkeji" line (a
+REM fresh install, or one where :disable_ext dropped it) a perfectly matching DLL
+REM answers empty and this step reports a flavour mismatch that does not exist.
+REM Enable, probe the ini start.bat will actually use, and pull the line back when
+REM the probe still comes up empty.
+call :enable_ext xqkeji ext
 call :ext_version xqkeji
-if "!EXT_VER!"=="" (
-	set "MSG1=[ERROR] php_xqkeji.dll 已落盘但 php.exe 报不出版本：DLL 与当前 PHP 档位不匹配"
-	set "MSG2=[ERROR] 当前 PHP 是 [!PHP_FULL!]；xqkeji v1.6.2 起只发 PHP 8.6 / ZTS / vs18 构建"
-	echo !MSG1!
-	echo !MSG2!
-	echo %DATE% %TIME% [php] xqkeji FAILED (dll will not load on !PHP_FULL!) >> "%TMP_DIR%\install.errors.log"
-	call :disable_ext xqkeji
+if not "!EXT_VER!"=="" (
+	echo %DATE% %TIME% [php] xqkeji installed（%XQ_TAG% / php !PHP_FULL! / ext !EXT_VER!） >> "%TMP_DIR%\install.progress.log"
 	goto :eof
 )
-call :enable_ext xqkeji ext
-echo %DATE% %TIME% [php] xqkeji installed（%XQ_TAG% / php !PHP_FULL!） >> "%TMP_DIR%\install.progress.log"
+set "MSG1=[ERROR] php_xqkeji.dll 已落盘并已启用，php.exe 仍报不出版本：DLL 与当前 PHP 档位不匹配"
+set "MSG2=[ERROR] 当前 PHP 是 [!PHP_FULL!]；xqkeji 自 v1.6.2 起只发 PHP 8.6 / ZTS / vs18 构建（本次 pin 是 %XQ_TAG%），请核对 wnmmp.ini 的 php 与 xqkeji 是否配套"
+echo !MSG1!
+echo !MSG2!
+echo %DATE% %TIME% [php] xqkeji FAILED (dll will not load on !PHP_FULL!) >> "%TMP_DIR%\install.errors.log"
+call :disable_ext xqkeji
 goto :eof
 REM ---- keep the lines above this label 100% ASCII: cmd.exe locates a
 REM ---- CALL/GOTO target label by byte offset inside a UTF-8 batch file,
