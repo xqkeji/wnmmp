@@ -126,6 +126,11 @@ REM Must run before PATH is cleared below: netstat, findstr and taskkill are
 REM found through it, and this is where every recorded port gets checked.
 call :wait_all
 
+REM New-release notice: read-only, one text file per source, and it prints
+REM [skip] when the network is unreachable, so it can never block the boot.
+REM Still above the PATH reset below because it shells out to bin\wget.exe.
+call bin\check-update.bat
+
 set HOME_DIR=
 set PATH=
 echo.

@@ -19,11 +19,12 @@ wnmmp 提供了一系列脚本和工具来管理服务和组件。以下是主�
 
 #### 常用脚本
 - `install.bat`（要正常使用，必须先执行一次install.bat）：自动运行“VC_redist.x64.exe”的安装程序和下载对应组件,并自动完成初始化（mongodb和mysql数据库账号默认为root，密码默认为：xqkeji.cn。）。
-- `start.bat`：启动所有服务（Nginx、MySQL、MongoDB、PHP）。
+- `start.bat`：启动所有服务（Nginx、MySQL、MongoDB、PHP），结束后附带一次新版本提示（见 `bin\check-update.bat`）。
 - `stop.bat`：停止所有服务。
 - `install_service.bat`：右键install_service.bat"以管理员身份运行”,可以将服务安装为 Windows 服务。
 - `uninstall_service.bat`：右键uninstall_service.bat"以管理员身份运行”,可以卸载 Windows 服务。
 - `bin\make-ssl.bat`：签发本地受信证书。站点配置出厂就是 443 https（80 只做 301 跳转），缺证书时 nginx 起不来，所以 `install.bat` 末尾会自动执行一次，详见下面「启用 HTTPS」。
+- `bin\check-update.bat`：只读地检查有没有更新的 wnmmp 版本——拿仓库根 `VERSION` 与本机安装目录的 `VERSION` 比大小，不下载任何包、不改任何文件。`start.bat` 启动完成后自动跑一次，也可单独执行。取不到远端值就打印 `[skip]`，永不阻断启动；不想提示：`set WNMMP_SKIP_UPDATE_CHECK=1`，或在 `tmp\` 里新建 `update-off` 文件。`VERSION` 由 `bin\release.sh` 在每次打标签时更新，所以老版本的安装目录里没有这个文件，此时只报告「本机版本未记录」。
 
 
 #### 配置文件
