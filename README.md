@@ -24,7 +24,8 @@ wnmmp 提供了一系列脚本和工具来管理服务和组件。以下是主�
 - `install_service.bat`：右键install_service.bat"以管理员身份运行”,可以将服务安装为 Windows 服务。
 - `uninstall_service.bat`：右键uninstall_service.bat"以管理员身份运行”,可以卸载 Windows 服务。
 - `bin\make-ssl.bat`：签发本地受信证书。站点配置出厂就是 443 https（80 只做 301 跳转），缺证书时 nginx 起不来，所以 `install.bat` 末尾会自动执行一次，详见下面「启用 HTTPS」。
-- `bin\check-update.bat`：只读地检查有没有更新的 wnmmp 版本——拿仓库根 `VERSION` 与本机安装目录的 `VERSION` 比大小，不下载任何包、不改任何文件。`start.bat` 启动完成后自动跑一次，也可单独执行。取不到远端值就打印 `[skip]`，永不阻断启动；不想提示：`set WNMMP_SKIP_UPDATE_CHECK=1`，或在 `tmp\` 里新建 `update-off` 文件。`VERSION` 由 `bin\release.sh` 在每次打标签时更新，所以老版本的安装目录里没有这个文件，此时只报告「本机版本未记录」。
+- `bin\check-update.bat`：只读地检查有没有更新的 wnmmp 版本——拿仓库根 `VERSION` 与本机安装目录的 `VERSION` 比大小，不下载任何包、不改任何文件。`start.bat` 启动完成后自动跑一次，也可单独执行。取不到远端值就打印 `[skip]`，永不阻断启动；不想提示：`set WNMMP_SKIP_UPDATE_CHECK=1`，或在 `tmp\` 里新建 `update-off` 文件。`VERSION` 由 `bin\release.sh` 在每次打标签时更新，所以老版本的安装目录里没有这个文件，此时只报告「本机版本未记录」。远端探测与版本比较的本事在 `bin\update-util.bat`，`upgrade.bat` 用的是同一份，所以两者不会各说一套。
+- `upgrade.bat`：把新版本装到当前目录的**同级新目录**，并迁移本机数据与配置，当前目录一字不动，新版跑不通还能继续用旧目录的 `start.bat` 回退。为什么不原地覆盖：`etc\php\php.ini` 和 `etc\nginx\conf.d` 既被 git 跟踪、又被 `install.bat`/`start.bat` 原地改写，覆盖必然和本机改动冲突。流程：读仓库 `VERSION` 定目标版本（`set WNMMP_UPGRADE_VER=1.3.21` 指定；内网 `set WNMMP_UPGRADE_URL=` 指向自己的 zip）→ 确认没有 wnmmp 进程在跑（数据目录被 mysqld/mongod 占用时复制出来的是坏数据）→ 依次试 `WNMMP_UPGRADE_URL`、ghproxy.net、ghfast.top、github 下载该 tag 的 zip，`unzip -tqq` 验完整性，中途断了重跑会续传 → 把发布文件写进新目录 → 迁移 `data\mysql`、`data\mongodb`、`etc\`、`www\`、`tmp\skipped.lst`（`etc\` 以本机配置为准；`etc\nginx\php_processes.conf` 是 start.bat 生成的，沿用新版那份）→ 用 `bin\upgrade-paths.ps1` 把 `etc\` 下 nginx vhost、`php.ini` 里的旧安装根路径改写成新目录 → 打印下一步。**之后还要在新目录以管理员身份跑一次 `install.bat`**：发布包只含仓库跟踪文件，nginx/mysql/mongodb/php 这些组件按新版 `wnmmp.ini` 现下；要开机自启就先在旧目录 `uninstall_service.bat` 释放 `wnmmp-*` 服务、再在新目录 `install_service.bat`（服务里记死的是安装路径）；`wnmmp.ini` 用的是仓库那份，你改过 `rr=` 之类要对照旧目录补回。非交互：`set WNMMP_UPGRADE_YES=1`。
 
 
 #### 配置文件
