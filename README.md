@@ -42,7 +42,7 @@ wnmmp 提供了一系列脚本和工具来管理服务和组件。以下是主�
 - **日志目录**：
   - `logs/mysql/`
   - `logs/mongodb/`
-  - `logs/nginx/`
+  - `logs/nginx/`（访问日志按年月分片：全局 `access-2026-12.log`，`bin\add-site.bat` 登记的站点是 `<站点>-access-2026-12.log`；错误日志按站点单文件 `<站点>_error.log`——nginx 的 `error_log` 不接受变量，做不了分片）
   - `logs/php/`
   - `logs/rr/`（RoadRunner 站点后端，每个站点两份：`<站点>.log` 与 `<站点>.php.log`；未启用 rr 时不会有这个目录）
 - **数据目录**：

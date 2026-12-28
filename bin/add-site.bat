@@ -292,7 +292,7 @@ echo server {
 echo 	listen       443 ssl;
 echo 	server_name  %DOMAIN%;
 echo 	charset utf-8;
-echo 	access_log logs/%NAME%_access.log;
+echo 	access_log logs/%NAME%-access-$year-$mon.log;
 echo 	error_log logs/%NAME%_error.log;
 echo 	root    "%DOCROOT_URL%";
 echo 	location = /favicon.ico {
@@ -335,7 +335,7 @@ echo server {
 echo 	listen       443 ssl;
 echo 	server_name  %DOMAIN%;
 echo 	charset utf-8;
-echo 	access_log logs/%NAME%_access.log;
+echo 	access_log logs/%NAME%-access-$year-$mon.log;
 echo 	error_log logs/%NAME%_error.log;
 echo 	root    "%DOCROOT_URL%";
 echo 	location = /favicon.ico {
