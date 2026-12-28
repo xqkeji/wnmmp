@@ -46,7 +46,7 @@ REM your control). etc\ migrates with the old config winning: if the new release
 REM changes a default, merge it by hand against CHANGELOG.md in the new dir.
 REM
 REM Non-interactive: WNMMP_UPGRADE_YES=1 skips the confirmation;
-REM WNMMP_UPGRADE_VER=1.3.21 pins the target release; WNMMP_UPGRADE_URL is a
+REM WNMMP_UPGRADE_VER=目标版本 pins the target release; WNMMP_UPGRADE_URL is a
 REM full zip URL tried first, for an intranet mirror.
 REM ===========================================================================
 
