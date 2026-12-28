@@ -3,6 +3,12 @@
 按版本记录本项目的变更，新版本在上。
 段落由 `bin/release.sh` 在打标签时按提交记录自动生成，需要补充说明可以直接改这个文件。
 
+## 1.3.25 - 2026-12-28
+
+### 新增
+
+- nginx 访问日志默认按年月分片 —— http 级 access_log、add-site.bat 的 rr/php-cgi 两个站点模板、入库的 default.conf 与 crm.conf 都改成 <名>-access-$year-$mon.log (`81b39f3`)
+
 ## 1.3.24 - 2026-12-28
 
 ### 新增
