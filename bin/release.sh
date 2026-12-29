@@ -135,6 +135,18 @@ if [ "$REGEN" = 0 ]; then
 		esac
 		echo "[release] 版本自动推导：$last -> $VER"
 	fi
+	# 显式给的版本号也要跟本仓的标签写法一致：上面那句"沿用它的 v 前缀"只在自动递增那条路上成立，
+	# 裸传 1.1.16 会打出一个与 v1.1.13/v1.1.14/v1.1.15 并列的无前缀标签，CHANGELOG 段落标题跟着少个 v，
+	# 而 .githooks/reference-transaction 又按标签原样去 CHANGELOG 里找标题。
+	if [ -n "$last" ] && [ "$(printf '%s' "$last" | cut -c1)" = "v" ]; then
+		case "$VER" in
+		v*) ;;
+		*)
+			echo "[release] 沿用最近标签 $last 的 v 前缀：$VER -> v$VER"
+			VER="v$VER"
+			;;
+		esac
+	fi
 	printf '%s' "$VER" | grep -Eq "$TAG_RE" || die "版本号 '$VER' 不像版本标签（形如 1.2.3 / v1.2.3）"
 	# 标签已存在时不能再走"覆盖同版本段落"的写入：那个版本区间此刻变成空集，
 	# 已经把 CHANGELOG 里那一段历史抹平了。要重刷整份文件用 --regen。
