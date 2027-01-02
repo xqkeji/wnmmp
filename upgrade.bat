@@ -21,29 +21,37 @@ REM ===========================================================================
 REM upgrade.bat -- install a newer wnmmp release into a sibling directory and
 REM migrate this machine's data and configuration into it.
 REM
-REM Why a new directory instead of an in-place overwrite: etc\php\php.ini and
-REM the vhosts under etc\nginx\conf.d are both tracked by git and rewritten in
-REM place by install.bat and start.bat, so any in-place overwrite (git pull or
-REM unzipping over it) collides with the local changes. New directory + old
-REM directory kept = a way back: if the new release will not run, the old
-REM directory's start.bat and its Windows services still work as before.
+REM Why a new directory instead of an in-place overwrite: data\mysql,
+REM data\mongodb and www\ are the running state of this machine, and a sibling
+REM directory keeps all three intact: if the new release will not run, the old
+REM directory's start.bat and its Windows services still work exactly as before.
+REM New directory + old directory kept = the way back.
 REM
 REM What this script does: read VERSION from the repository to decide the
 REM target release; confirm no wnmmp process is running (a data directory
 REM copied while mysqld or mongod holds it open is corrupt data); download the
 REM zip of that tag and verify it with unzip -tqq; write the release files into
 REM the sibling directory named after this one with the recorded version
-REM replaced by the target version; migrate data\mysql, data\mongodb, etc\,
-REM www\ and tmp\skipped.lst; rewrite the old install root inside the migrated
-REM configs with bin\upgrade-paths.ps1; recreate the directory junctions inside
-REM the migrated sites with bin\upgrade-links.ps1; print the next steps at the end.
+REM replaced by the target version; copy data\mysql, data\mongodb, www\ and
+REM tmp\skipped.lst with the local copy winning; reconcile etc\ with
+REM bin\upgrade-etc.ps1 so the shipped configs stay shipped and only what this
+REM machine has on its own -- the vhosts written by bin\add-site.bat, the
+REM certificates from bin\make-ssl.bat -- is carried over; rewrite the old install
+REM root inside the migrated configs with bin\upgrade-paths.ps1; reconcile
+REM wnmmp.ini with bin\upgrade-ini.ps1 so the component pins come from the new
+REM release while the local keys (rr= and the rest) come from this machine;
+REM recreate the directory junctions inside the migrated sites with
+REM bin\upgrade-links.ps1; print the next steps at the end.
 REM
 REM What this script does not do: it does not delete the old directory, it does
-REM not touch database contents, it does not overwrite the new release's own
-REM wnmmp.ini with the old one, and it does not run install.bat for you (that
+REM not touch database contents, and it does not run install.bat for you (that
 REM step needs administrator rights and downloads components, so it stays under
-REM your control). etc\ migrates with the old config winning: if the new release
-REM changes a default, merge it by hand against CHANGELOG.md in the new dir.
+REM your control). It also does not migrate the local shape of a shipped config:
+REM bin\make-ssl.bat re-derives http versus https in nginx.conf and conf.d while
+REM install.bat runs, and bin\download-php.bat re-derives the extension= lines in
+REM php.ini, so both end up in the shape this machine uses without being copied
+REM over. A hand edit to a shipped config is reported by name only; the old file
+REM stays untouched under the old install root for you to diff against.
 REM
 REM Non-interactive: WNMMP_UPGRADE_YES=1 skips the confirmation;
 REM WNMMP_UPGRADE_VER=目标版本 pins the target release; WNMMP_UPGRADE_URL is a
@@ -121,12 +129,16 @@ set "MSG1=本机 !UG_LOCAL!  ->  目标 !UG_VER!"
 echo !MSG1!
 set "MSG2=新目录 !UG_NEW!"
 echo !MSG2!
-set "MSG3=会迁移：data\mysql、data\mongodb、etc\、www\、tmp\skipped.lst"
+set "MSG3=整份迁移（本机那份为准）：data\mysql、data\mongodb、www\、tmp\skipped.lst"
 echo !MSG3!
-set "MSG4=不会动：当前目录（回退用）、新版自带的 wnmmp.ini、数据库内容"
+set "MSG4=etc\ 按新版落定，只带本机独有的过来：站点 vhost（etc\nginx\conf.d）与证书（etc\nginx\ssl）"
 echo !MSG4!
-set "MSG5=zip 包约 32MB；组件仍由新目录的 install.bat 按 wnmmp.ini 下载"
+set "MSG5=wnmmp.ini：nginx/mysql/mongodb/mongosh/php/xqkeji 用新版，rr= 这类本机键从旧目录带过来"
 echo !MSG5!
+set "MSG6=不会动：当前目录（回退用，本机 etc\ 原样留在那儿）、数据库内容"
+echo !MSG6!
+set "MSG7=zip 包约 32MB；组件仍由新目录的 install.bat 按 wnmmp.ini 下载"
+echo !MSG7!
 echo ==============================================================
 if "%WNMMP_UPGRADE_YES%"=="1" goto ug_stop
 set "UG_ANS="
@@ -195,10 +207,15 @@ if errorlevel 8 goto ug_copyfail
 set "MSG1=[升级] 发布文件已写入 !UG_NEW!"
 echo !MSG1!
 
-REM ---- migrate per-install state, old config winning over shipped defaults ----
+REM ---- migrate per-install state: data and sites keep the local copy ----
 set "UG_STEP=migrate"
 set "UG_MIGFAIL="
-for %%d in (data\mysql data\mongodb etc www) do call :migrate "%%d"
+set "UG_ETCFAIL="
+set "UG_ETCCARRIED="
+set "UG_ETCDIFF="
+for %%d in (data\mysql data\mongodb www) do call :migrate "%%d"
+call :migrate_etc
+if defined UG_ETCFAIL goto ug_etcfail
 if not exist "%TMP_DIR%\skipped.lst" goto ug_skip_done
 if not exist "!UG_NEW!\tmp" mkdir "!UG_NEW!\tmp" >nul 2>&1
 copy /y "%TMP_DIR%\skipped.lst" "!UG_NEW!\tmp\skipped.lst" >nul 2>&1
@@ -207,12 +224,18 @@ if errorlevel 1 set "UG_MIGFAIL=!UG_MIGFAIL! tmp\skipped.lst"
 if defined UG_MIGFAIL goto ug_migfail
 set "UG_REWRITTEN="
 for /f "usebackq delims=" %%n in (`powershell -NoProfile -ExecutionPolicy Bypass -File "bin\upgrade-paths.ps1" "%HOME_DIR%" "!UG_NEW!"`) do set "UG_REWRITTEN=%%n"
+call :sync_ini
 if exist "!UG_TMPX!" rmdir /s /q "!UG_TMPX!" >nul 2>&1
 set "MSG1=[升级] 数据与配置已迁移完成"
 echo !MSG1!
-if not defined UG_REWRITTEN goto ug_handoff
-set "MSG2=[升级] 配置里的旧安装路径改写了 !UG_REWRITTEN! 处"
-echo !MSG2!
+set "MSG2=[升级] etc\ 带过来本机独有的 !UG_ETCCARRIED! 个文件（站点 vhost、证书），另有 !UG_ETCDIFF! 个出厂配置与本机不同、按新版落定：本机那份原样留在 !HOME_DIR!\etc，手工改过就拿它对照"
+if defined UG_ETCCARRIED echo !MSG2!
+set "MSG3=[升级] 配置里的旧安装路径改写了 !UG_REWRITTEN! 处"
+if defined UG_REWRITTEN echo !MSG3!
+set "MSG4=[升级] wnmmp.ini 已从旧目录带过来 !UG_INIKEY! 个本机键，组件版本键用新版"
+if not "x!UG_INIKEY!"=="x0" if defined UG_INIKEY if not "x!UG_INIKEY!"=="xMISSING" echo !MSG4!
+set "MSG5=[升级] 缺 bin\upgrade-ini.ps1：wnmmp.ini 就是新版那份，改过 rr= 之类请对照旧目录补回。"
+if "x!UG_INIKEY!"=="xMISSING" echo !MSG5!
 
 REM ---- carry the per-site directory junctions over ----
 REM Only reached after the copy succeeded, so a half-migrated tree never gets
@@ -247,7 +270,7 @@ echo !MSG4!
 set "MSG5=[升级] 回退：旧目录 %HOME_DIR% 一字未改，随时继续用它的 start.bat。"
 echo !MSG5!
 >>"%UG_LOG%" echo %DATE% %TIME% !MSG5!
-set "MSG6=[升级] 若你改过 wnmmp.ini（例如 rr=），新目录用的是仓库那份，请对照旧目录补回去。"
+set "MSG6=[升级] 出厂配置不再继承旧目录：install.bat 会重跑 bin\make-ssl.bat 与 bin\download-php.bat，443/80 与扩展开关按本机现状重新写好；手工改过的出厂配置请对照旧目录 etc\ 自己合并。"
 echo !MSG6!
 >>"%UG_LOG%" echo %DATE% %TIME% !MSG6!
 >>"%UG_LOG%" echo %DATE% %TIME% [upgrade] ok !UG_LOCAL! -^> !UG_VER! into !UG_NEW!
@@ -316,16 +339,47 @@ goto :eof
 
 REM ===================== helper :migrate =====================
 REM Args: 1=path relative to the install root. Absent means the component was
-REM skipped at install time, which is not a failure. php_processes.conf is
-REM regenerated by start.bat, so it is left to the new release.
+REM skipped at install time, which is not a failure.
 REM /XJ keeps a composer path-repository junction out of the copy: robocopy
 REM otherwise follows it and duplicates the whole source tree into the new site,
 REM and returns 8 when the target is gone, which would read as a failed migrate.
 REM bin\upgrade-links.ps1 makes the link again afterwards.
 :migrate
 if not exist "%HOME_DIR%\%~1" goto :eof
-robocopy "%HOME_DIR%\%~1" "!UG_NEW!\%~1" /E /COPY:DAT /XJ /R:1 /W:1 /NFL /NDL /NJH /NJS /NP /XF php_processes.conf >nul
+robocopy "%HOME_DIR%\%~1" "!UG_NEW!\%~1" /E /COPY:DAT /XJ /R:1 /W:1 /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 set "UG_MIGFAIL=!UG_MIGFAIL! %~1"
+goto :eof
+
+REM ===================== helper :migrate_etc =====================
+REM etc\ is the one migrated tree where the release wins. It carries the configs
+REM install.bat, start.bat and bin\add-site.bat rewrite in place, and inheriting
+REM the old copy is what kept an upgraded machine running the previous release's
+REM nginx and php defaults. bin\upgrade-etc.ps1 therefore brings over only the
+REM paths the release does not ship: the site vhosts and the certificates.
+REM The helper is looked up in the unpacked release first, so a machine whose own
+REM bin\ predates it still gets the reconcile. Neither copy present stops the run:
+REM a new directory without the local vhosts serves no site at all.
+:migrate_etc
+if not exist "%HOME_DIR%\etc" goto :eof
+set "UG_ETCPS1=!UG_SRC!\bin\upgrade-etc.ps1"
+if not exist "!UG_ETCPS1!" set "UG_ETCPS1=bin\upgrade-etc.ps1"
+if not exist "!UG_ETCPS1!" ( set "UG_ETCFAIL=bin\upgrade-etc.ps1" & goto :eof )
+for /f "usebackq tokens=1,2" %%a in (`powershell -NoProfile -ExecutionPolicy Bypass -File "!UG_ETCPS1!" "%HOME_DIR%\etc" "!UG_NEW!\etc"`) do (set "UG_ETCCARRIED=%%a" & set "UG_ETCDIFF=%%b")
+if not defined UG_ETCCARRIED set "UG_ETCFAIL=!UG_ETCPS1!"
+goto :eof
+
+REM ===================== helper :sync_ini =====================
+REM The component pins belong to the release, the switches belong to this machine,
+REM so bin\upgrade-ini.ps1 takes nginx/mysql/mongodb/mongosh/php/xqkeji from the
+REM new wnmmp.ini and carries every other key over from the old one. A missing
+REM helper only costs that carry-over -- the shipped file is complete on its own,
+REM so this one degrades to a report line instead of failing the run.
+:sync_ini
+set "UG_INIKEY="
+set "UG_INIPS1=!UG_SRC!\bin\upgrade-ini.ps1"
+if not exist "!UG_INIPS1!" set "UG_INIPS1=bin\upgrade-ini.ps1"
+if not exist "!UG_INIPS1!" ( set "UG_INIKEY=MISSING" & goto :eof )
+for /f "usebackq delims=" %%n in (`powershell -NoProfile -ExecutionPolicy Bypass -File "!UG_INIPS1!" "%HOME_DIR%\wnmmp.ini" "!UG_NEW!\wnmmp.ini"`) do set "UG_INIKEY=%%n"
 goto :eof
 
 REM ===================== failure exits =====================
@@ -425,4 +479,12 @@ set "MSG2=[升级] 请检查磁盘空间与占用进程，删除 !UG_NEW! 后重
 echo !MSG1!
 echo !MSG2!
 >>"%UG_LOG%" echo %DATE% %TIME% [upgrade] FAILED at !UG_STEP! migrate
+exit /b 1
+
+:ug_etcfail
+set "MSG1=[升级] 缺 !UG_ETCFAIL!，无法在不丢本机站点配置的情况下迁移 etc\。"
+set "MSG2=[升级] 恢复该文件后重跑，或删掉半成品目录 !UG_NEW! 后手动把旧目录的 etc\ 复制过去。"
+echo !MSG1!
+echo !MSG2!
+>>"%UG_LOG%" echo %DATE% %TIME% [upgrade] FAILED at !UG_STEP! etc helper
 exit /b 1
